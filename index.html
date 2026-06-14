@@ -1,0 +1,46 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <meta name="description" content="A cozy pixel art graduation celebration — handcrafted with love.">
+    <meta name="theme-color" content="#1a1a2e">
+    <title>Congratulations, Graduate! 🎓</title>
+
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Press+Start+2P&display=swap" rel="stylesheet">
+
+    <link rel="stylesheet" href="css/style.css">
+
+    <script src="https://cdn.jsdelivr.net/npm/phaser@3.86.0/dist/phaser.min.js"></script>
+</head>
+<body>
+    <div id="loading-screen">
+        <div class="loader-content">
+            <div class="pixel-spinner"></div>
+            <p class="loading-text">Preparing the ceremony...</p>
+        </div>
+    </div>
+
+    <div id="game-container"></div>
+
+    <!-- Utility Systems -->
+    <script src="js/utils/SpriteFactory.js"></script>
+    <script src="js/utils/DialogueSystem.js"></script>
+    <script src="js/utils/ParticleEffects.js"></script>
+    <script src="js/utils/NpcBehavior.js"></script>
+
+    <!-- Scenes -->
+    <script src="js/scenes/BootScene.js"></script>
+    <script src="js/scenes/StartScene.js"></script>
+    <script src="js/scenes/PeonyIntroScene.js"></script>
+    <script src="js/scenes/CeremonyScene.js"></script>
+    <script src="js/scenes/AwardsScene.js"></script>
+    <script src="js/scenes/PerformanceScene.js"></script>
+    <script src="js/scenes/EndingScene.js"></script>
+
+    <!-- Game Config (must be last) -->
+    <script src="js/config.js"></script>
+</body>
+</html>
