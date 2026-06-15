@@ -1,96 +1,121 @@
-/* ============================================
-   EndingScene — Scene 7: Blue Peony Field
-   The most beautiful scene.
-   Sincere, peaceful, heartfelt.
-   Blue peonies, wind, fireflies, final message.
-   ============================================ */
-
 class EndingScene extends Phaser.Scene {
     constructor() {
         super({ key: 'EndingScene' });
     }
 
     create() {
-        const { width, height } = this.scale;
+        const { width, height } = this.cameras.main;
 
+        // --- Systems ---
+        this.audio = new AudioManager(this);
         this.particles = new ParticleEffects(this);
 
-        // ---- Long fade in (2 seconds) ----
-        this.cameras.main.fadeIn(2000, 0, 0, 0);
-
-        // ---- Night Sky ----
+        // ==============================================
+        // NIGHT SKY — upper 55%
+        // ==============================================
+        const skyHeight = Math.floor(height * 0.55);
         const sky = this.add.image(0, 0, 'night-sky');
         sky.setOrigin(0, 0);
-        sky.setDisplaySize(width, height);
+        sky.setDisplaySize(width, skyHeight);
+        sky.setDepth(0);
 
-        // ---- Stars ----
-        for (let i = 0; i < 50; i++) {
-            const star = this.add.image(
-                Phaser.Math.Between(0, width),
-                Phaser.Math.Between(0, height * 0.5),
-                'star'
-            );
-            star.setAlpha(Phaser.Math.FloatBetween(0.2, 0.9));
+        // ==============================================
+        // TWINKLING STARS
+        // ==============================================
+        this.stars = [];
+        for (let i = 0; i < 40; i++) {
+            const sx = Phaser.Math.Between(10, width - 10);
+            const sy = Phaser.Math.Between(10, skyHeight - 30);
+            const star = this.add.image(sx, sy, 'star');
             star.setDepth(1);
-            star.setScale(Phaser.Math.FloatBetween(0.5, 1.5));
+            star.setScale(Phaser.Math.FloatBetween(0.3, 0.8));
+            star.setAlpha(Phaser.Math.FloatBetween(0.3, 0.9));
 
-            // Twinkle
+            // Twinkling
             this.tweens.add({
                 targets: star,
-                alpha: Phaser.Math.FloatBetween(0.05, 0.3),
-                duration: Phaser.Math.Between(1500, 4000),
+                alpha: { from: star.alpha, to: Phaser.Math.FloatBetween(0.1, 0.4) },
+                scale: { from: star.scale, to: star.scale * 0.7 },
+                duration: Phaser.Math.Between(1500, 3500),
                 yoyo: true,
                 repeat: -1,
-                delay: Phaser.Math.Between(0, 2000),
-                ease: 'Sine.easeInOut'
+                ease: 'Sine.easeInOut',
+                delay: Phaser.Math.Between(0, 2000)
             });
+            this.stars.push(star);
         }
 
-        // ---- Moon ----
-        const moon = this.add.circle(width * 0.8, height * 0.1, 20, 0xf5f5dc, 0.8);
-        moon.setDepth(2);
-        // Moon glow
-        const moonGlow = this.add.circle(width * 0.8, height * 0.1, 35, 0xf5f5dc, 0.08);
+        // ==============================================
+        // MOON with glow (upper right)
+        // ==============================================
+        const moonX = width * 0.8;
+        const moonY = height * 0.12;
+
+        // Soft glow behind moon
+        const moonGlow = this.add.circle(moonX, moonY, 40, 0xeeeeff, 0.08);
         moonGlow.setDepth(1);
         this.tweens.add({
             targets: moonGlow,
-            scale: { from: 1, to: 1.3 },
-            alpha: { from: 0.08, to: 0.03 },
+            alpha: { from: 0.08, to: 0.15 },
+            scale: { from: 1, to: 1.2 },
             duration: 3000,
             yoyo: true,
             repeat: -1,
             ease: 'Sine.easeInOut'
         });
 
-        // ---- Blue Peony Field ----
-        const fieldY = height * 0.6;
+        // Moon circle
+        const moon = this.add.circle(moonX, moonY, 18, 0xf5f0d0);
+        moon.setDepth(2);
 
-        // Ground: dark grass with blue tint
+        // Slight crescent shadow
+        const moonShadow = this.add.circle(moonX + 5, moonY - 3, 15, 0x1a1a3e, 0.4);
+        moonShadow.setDepth(3);
+
+        // ==============================================
+        // DARK GRASS — lower 45%
+        // ==============================================
+        const grassStartY = skyHeight;
         for (let x = 0; x < width; x += 16) {
-            for (let y = fieldY; y < height; y += 16) {
+            for (let y = grassStartY; y < height; y += 16) {
                 const tile = this.add.image(x, y, 'grass-tile');
                 tile.setOrigin(0, 0);
-                tile.setDepth(2);
-                tile.setTint(0x3a5a6a); // Blue-ish dark tint for night
+                tile.setDepth(0);
+                tile.setTint(0x3a5a6a);
             }
         }
 
-        // ---- Blue Peonies scattered across the field ----
-        const peonies = [];
-        for (let i = 0; i < 18; i++) {
-            const px = Phaser.Math.Between(10, width - 10);
-            const py = Phaser.Math.Between(fieldY + 10, height - 20);
+        // ==============================================
+        // BLUE PEONIES scattered across the grass
+        // ==============================================
+        this.peonySprites = [];
+        const peonyCount = 500;
+        for (let i = 0; i < peonyCount; i++) {
+            const px = Phaser.Math.Between(20, width - 20);
+            const py = Phaser.Math.Between(grassStartY + 15, height - 20);
+
+            // Soft glow under peony
+            const glow = this.add.circle(px, py + 4, 14, 0x6ab0ff, 0.12);
+            glow.setDepth(4);
+            this.tweens.add({
+                targets: glow,
+                alpha: { from: 0.08, to: 0.18 },
+                scale: { from: 0.9, to: 1.1 },
+                duration: Phaser.Math.Between(2000, 3500),
+                yoyo: true,
+                repeat: -1,
+                ease: 'Sine.easeInOut',
+                delay: Phaser.Math.Between(0, 2000)
+            });
+
             const peony = this.add.image(px, py, 'peony-blue');
-            peony.setDepth(10 + (py / height) * 10); // Depth sort by Y
-            peony.setScale(Phaser.Math.FloatBetween(0.6, 1.2));
-            peony.setAlpha(Phaser.Math.FloatBetween(0.6, 0.9));
-            peonies.push(peony);
+            peony.setDepth(5);
+            peony.setScale(Phaser.Math.FloatBetween(0.8, 1.2));
 
             // Gentle sway
             this.tweens.add({
                 targets: peony,
-                x: peony.x + Phaser.Math.Between(-3, 3),
-                angle: Phaser.Math.Between(-5, 5),
+                angle: { from: -4, to: 4 },
                 duration: Phaser.Math.Between(2000, 4000),
                 yoyo: true,
                 repeat: -1,
@@ -98,133 +123,129 @@ class EndingScene extends Phaser.Scene {
                 delay: Phaser.Math.Between(0, 2000)
             });
 
-            // Soft glow under each peony
-            const glow = this.add.circle(px, py + 5, 12, 0x4a90d9, 0.06);
-            glow.setDepth(peony.depth - 1);
-            this.tweens.add({
-                targets: glow,
-                alpha: { from: 0.06, to: 0.02 },
-                scale: { from: 1, to: 1.3 },
-                duration: Phaser.Math.Between(2000, 3500),
-                yoyo: true,
-                repeat: -1,
-                ease: 'Sine.easeInOut'
-            });
+            this.peonySprites.push(peony);
         }
 
-        // ---- Fireflies ----
+        // ==============================================
+        // FIREFLIES
+        // ==============================================
         this.particles.spawnFireflies(
-            { x: 0, y: fieldY - 60, width: width, height: height - fieldY + 60 },
-            18
+            { x: 0, y: grassStartY - 20, width: width, height: height - grassStartY + 20 },
+            15
         );
 
-        // ---- Wind particles ----
+        // ==============================================
+        // WIND PARTICLES
+        // ==============================================
         this.particles.createWindParticles(
-            { x: 0, y: fieldY - 40, width: width, height: height - fieldY + 40 }
+            { x: 0, y: grassStartY, width: width, height: height - grassStartY }
         );
 
-        // ---- Final Message Sequence ----
-        // Wait for the scene to breathe (2 seconds of just the field)
+        // ==============================================
+        // CAMERA FADE IN (long, peaceful)
+        // ==============================================
+        this.cameras.main.fadeIn(2000, 0, 0, 0);
+
+        // --- BGM ---
+        this.audio.playBGM('bgm-ending');
+
+        // ==============================================
+        // MESSAGE SEQUENCE (after scene breathes)
+        // ==============================================
         this.time.delayedCall(3000, () => {
-            this._showFinalMessages();
+            this._startMessages();
         });
     }
 
-    _showFinalMessages() {
-        const { width, height } = this.scale;
+    _startMessages() {
+        const { width, height } = this.cameras.main;
 
         const messages = [
-            'Congratulations.',
-            'You made it.',
-            'No reviews tomorrow.',
-            'Get some rest.',
-            'You deserve it.',
+            { text: 'Congratulations.', style: 'normal', holdMs: 2500 },
+            { text: 'You made it.', style: 'normal', holdMs: 2500 },
+            { text: 'No reviews tomorrow.', style: 'normal', holdMs: 2500 },
+            { text: 'Get some rest.', style: 'normal', holdMs: 2500 },
+            { text: 'You deserve it.', style: 'normal', holdMs: 3500 },
+            { text: 'The next chapter starts now.', style: 'special', holdMs: 5000 }
         ];
 
-        const finalMessage = 'The next chapter starts now.';
-
-        // Display messages one at a time with fade in/out
+        const messageY = height * 0.35;
         let delay = 0;
-        const messageDuration = 2500;
-        const fadeTime = 600;
 
-        const messageText = this.add.text(width / 2, height * 0.35, '', {
-            fontFamily: '"Press Start 2P"',
-            fontSize: '10px',
-            color: '#ffffff',
-            align: 'center',
-            resolution: 2,
-            lineSpacing: 6,
-            wordWrap: { width: width - 60 }
-        }).setOrigin(0.5).setDepth(100).setAlpha(0);
+        messages.forEach((msg, index) => {
+            // Extra pause before the final special message
+            if (index === messages.length - 1) {
+                delay += 2000; // longer pause
+            }
 
-        messages.forEach((msg, i) => {
-            // Fade in
+            const fadeInDuration = 1200;
+            const fadeOutDuration = 1000;
+            const gapBetween = 800;
+
             this.time.delayedCall(delay, () => {
-                messageText.setText(msg);
+                const isSpecial = msg.style === 'special';
+
+                const textConfig = {
+                    fontFamily: 'serif',
+                    fontSize: isSpecial ? '22px' : '20px',
+                    color: isSpecial ? '#6ab0ff' : '#ffffff',
+                    stroke: isSpecial ? '#1a1a4e' : '#111133',
+                    strokeThickness: isSpecial ? 4 : 3,
+                    align: 'center'
+                };
+
+                const text = this.add.text(width / 2, messageY, msg.text, textConfig);
+                text.setOrigin(0.5);
+                text.setDepth(50);
+                text.setAlpha(0);
+
+                // Fade in
                 this.tweens.add({
-                    targets: messageText,
+                    targets: text,
                     alpha: 1,
-                    duration: fadeTime,
-                    ease: 'Power2'
+                    y: messageY - 5,
+                    duration: fadeInDuration,
+                    ease: 'Quad.easeOut'
                 });
-            });
 
-            // Fade out
-            this.time.delayedCall(delay + messageDuration - fadeTime, () => {
+                // Fade out after hold
                 this.tweens.add({
-                    targets: messageText,
+                    targets: text,
                     alpha: 0,
-                    duration: fadeTime,
-                    ease: 'Power2'
+                    y: messageY - 15,
+                    duration: fadeOutDuration,
+                    delay: fadeInDuration + msg.holdMs,
+                    ease: 'Quad.easeIn',
+                    onComplete: () => {
+                        text.destroy();
+
+                        // After the last message: scatter petals
+                        if (index === messages.length - 1) {
+                            this._afterFinalMessage();
+                        }
+                    }
                 });
             });
 
-            delay += messageDuration;
+            delay += fadeInDuration + msg.holdMs + fadeOutDuration + gapBetween;
         });
+    }
 
-        // Longer pause before the final message
-        delay += 1500;
+    _afterFinalMessage() {
+        const { width, height } = this.cameras.main;
 
-        // Final message — special styling
-        this.time.delayedCall(delay, () => {
-            messageText.setStyle({
-                fontFamily: '"Press Start 2P"',
-                fontSize: '10px',
-                color: '#6ab0ff', // Blue — her favorite color. This is the emotional moment.
-                align: 'center',
-                resolution: 2,
-                stroke: '#1a1a4e',
-                strokeThickness: 2,
-                wordWrap: { width: width - 60 }
+        // Scatter petals gently
+        for (let i = 0; i < 4; i++) {
+            this.time.delayedCall(i * 500, () => {
+                this.particles.scatterPetals(
+                    Phaser.Math.Between(100, width - 100),
+                    Phaser.Math.Between(height * 0.3, height * 0.6),
+                    8
+                );
             });
-            messageText.setText(finalMessage);
-            this.tweens.add({
-                targets: messageText,
-                alpha: 1,
-                duration: 1200,
-                ease: 'Power1'
-            });
+        }
 
-            // Scatter some petals gently
-            this.time.delayedCall(500, () => {
-                this.particles.scatterPetals(width / 2, height * 0.45, 8);
-            });
-
-            // After showing, slowly fade out the text
-            this.time.delayedCall(5000, () => {
-                this.tweens.add({
-                    targets: messageText,
-                    alpha: 0,
-                    duration: 2000,
-                    ease: 'Power1'
-                });
-            });
-        });
-
-        // The scene loops forever after this.
-        // No further interactions. The experience ends here.
-        // The peonies sway, fireflies float, wind drifts.
-        // Peace.
+        // Scene loops forever — peonies sway, fireflies float, wind drifts.
+        // No further interactions needed.
     }
 }

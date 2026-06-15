@@ -1,219 +1,221 @@
-/* ============================================
-   PerformanceScene — Scenes 5 & 6:
-   The Singing Performance + Intervention + Bonk
-   Comedy section with escalating chaos.
-   ============================================ */
-
 class PerformanceScene extends Phaser.Scene {
     constructor() {
         super({ key: 'PerformanceScene' });
     }
 
     create() {
-        const { width, height } = this.scale;
-        this.cameras.main.fadeIn(1000, 0, 0, 0);
+        const { width, height } = this.cameras.main;
 
-        this.npcBehavior = new NpcBehavior(this);
+        // --- Systems ---
+        this.audio = new AudioManager(this);
+        this.npc = new NpcBehavior(this);
         this.particles = new ParticleEffects(this);
-        this.W = width;
-        this.H = height;
 
-        // ---- Same ceremony environment ----
-        const sky = this.add.image(0, 0, 'sky-gradient');
-        sky.setOrigin(0, 0);
-        sky.setDisplaySize(width, height * 0.65);
-
-        const grassY = height * 0.6;
+        // --- Full grass tile background ---
         for (let x = 0; x < width; x += 16) {
-            for (let y = grassY; y < height; y += 16) {
+            for (let y = 0; y < height; y += 16) {
                 const tile = this.add.image(x, y, 'grass-tile');
                 tile.setOrigin(0, 0);
-                tile.setDepth(2);
+                tile.setDepth(0);
             }
         }
 
-        // Stage
-        this.stageY = grassY - 10;
-        const stage = this.add.image(width / 2, this.stageY, 'stage');
+        // --- Stage in upper-center ---
+        const stageY = height * 0.3;
+        this.stageY = stageY;
+        const stage = this.add.image(width / 2, stageY, 'stage');
         stage.setDepth(5);
-        stage.setScale(1.1, 1);
-        stage.setOrigin(0.5, 0);
+        stage.setOrigin(0.5, 0.5);
 
-        // Mayor
-        this.mayor = this.add.image(width / 2 - 60, this.stageY + 10, 'mayor');
+        // --- Mayor on left of stage ---
+        this.mayor = this.add.sprite(width / 2 - 50, stageY, 'mayor');
         this.mayor.setDepth(20);
-        this.mayor.setScale(2.5);
-        this.mayor.setOrigin(0.5, 1);
+        this.mayor.setScale(2);
+        this.mayor.setFrame(0);
 
-        // Recipient (on stage, to the right)
-        this.recipient = this.add.image(width / 2 + 40, this.stageY + 10, 'recipient');
+        // --- Recipient on right of stage ---
+        this.recipient = this.add.sprite(width / 2 + 30, stageY, 'recipient');
         this.recipient.setDepth(20);
-        this.recipient.setScale(2.5);
-        this.recipient.setOrigin(0.5, 1);
+        this.recipient.setScale(2);
+        this.recipient.setFrame(0);
 
-        // Cedjuani (off-screen right, waiting in the wings)
-        this.cedjuani = this.add.image(width + 40, this.stageY + 10, 'cedjuani');
+        // --- Cedjuani starts OFF-SCREEN to the right ---
+        this.cedjuani = this.add.sprite(width + 40, stageY, 'cedjuani');
         this.cedjuani.setDepth(20);
-        this.cedjuani.setScale(2.5);
-        this.cedjuani.setOrigin(0.5, 1);
+        this.cedjuani.setScale(2);
+        this.cedjuani.setFrame(0);
 
-        // Audience
+        // --- Audience in rows below stage ---
         this.audience = [];
-        const audienceY = this.stageY + 70;
+        const audienceStartY = stageY + 80;
         const audienceSpacing = width / 9;
         for (let i = 0; i < 8; i++) {
             const ax = audienceSpacing * (i + 0.5);
-            const ay = audienceY + Phaser.Math.Between(0, 20);
-            const villager = this.add.image(ax, ay, `villager-${i}`);
-            villager.setDepth(15);
+            const row = (i < 4) ? 0 : 1;
+            const ay = audienceStartY + row * 35 + Phaser.Math.Between(0, 10);
+            const villager = this.add.sprite(ax, ay, `villager-${i}`);
+            villager.setDepth(10 + row * 5);
             villager.setScale(2);
-            villager.setOrigin(0.5, 1);
+            villager.setFrame(0);
             this.audience.push(villager);
         }
 
-        // Start the sequence
-        this._part1_announcement();
+        // --- Musical notes timer reference ---
+        this.musicNotesTimer = null;
+
+        // --- Camera fade in ---
+        this.cameras.main.fadeIn(1000);
+
+        // --- BGM ---
+        this.audio.playBGM('bgm-celebration');
+
+        // --- Part 1: Announcement ---
+        this.time.delayedCall(800, () => {
+            this._announcementPhase();
+        });
     }
 
-    // ---- Part 1: The Announcement ----
-    _part1_announcement() {
+    // ==========================================
+    // PART 1: ANNOUNCEMENT
+    // ==========================================
+    _announcementPhase() {
         const dialogue = new DialogueSystem(this);
 
-        this.time.delayedCall(800, () => {
-            dialogue.start([
-                { speaker: 'Mayor', text: 'The ceremony is almost complete.' },
-                { speaker: 'Mayor', text: 'But first.' },
-                {
-                    speaker: 'Mayor',
-                    text: 'One final performance.',
-                    beforeShow: () => {
-                        // Audience gets excited
-                        this.audience.forEach((npc, i) => {
-                            this.time.delayedCall(i * 80, () => {
-                                this.npcBehavior.excitedJump(npc);
-                            });
+        dialogue.start([
+            {
+                speaker: 'Mayor',
+                text: 'The ceremony is almost complete.'
+            },
+            {
+                speaker: 'Mayor',
+                text: 'But first.'
+            },
+            {
+                speaker: 'Mayor',
+                text: 'One final performance.',
+                beforeShow: () => {
+                    // Audience gets excited
+                    this.audience.forEach((v, i) => {
+                        this.time.delayedCall(i * 100, () => {
+                            this.npc.excitedJump(v);
                         });
-                    }
-                },
-                {
-                    speaker: 'Mayor',
-                    text: 'CEDJUANI WILL NOW SING.',
-                    beforeShow: () => {
-                        // Screen shake for dramatic effect
-                        this.cameras.main.shake(300, 0.005);
-                    }
-                },
-            ], () => {
-                this._part1b_audienceDisappointment();
+                    });
+                }
+            },
+            {
+                speaker: 'Mayor',
+                text: 'CEDJUANI WILL NOW SING.',
+                beforeShow: () => {
+                    this.cameras.main.shake(500, 0.005);
+                }
+            }
+        ], () => {
+            dialogue.destroy();
+            // Audience disappointment
+            this.npc.massDisappoint(this.audience);
+            const negativeReactions = ['NOOOO', 'WHY', 'Not again!', 'Please no...', 'Help!'];
+            const bubbleTargets = Phaser.Utils.Array.Shuffle([...this.audience]).slice(0, 5);
+            bubbleTargets.forEach((v, i) => {
+                this.time.delayedCall(i * 300, () => {
+                    this.npc.showSpeechBubble(v, negativeReactions[i], 2500);
+                });
+            });
+
+            // After disappointment settles, singing phase
+            this.time.delayedCall(2500, () => {
+                this._singingPhase();
             });
         });
     }
 
-    _part1b_audienceDisappointment() {
-        // Immediate audience disappointment
-        this.npcBehavior.massDisappoint(this.audience);
+    // ==========================================
+    // PART 2: SINGING
+    // ==========================================
+    _singingPhase() {
+        const { width } = this.cameras.main;
 
-        // Disappointed speech bubbles
-        const reactions = ["NOOOO", "WHY", "WE WERE DOING\nSO WELL", "MAYOR PLEASE", "NOT AGAIN", "AH ANDE"];
-        this.audience.forEach((npc, i) => {
-            if (i < reactions.length) {
-                this.time.delayedCall(i * 300 + 200, () => {
-                    this.npcBehavior.showSpeechBubble(npc, reactions[i], 2500);
+        // Recipient moves aside
+        this.npc.playAnim(this.recipient, 'recipient-walk-right');
+        this.tweens.add({
+            targets: this.recipient,
+            x: width / 2 + 80,
+            duration: 800,
+            ease: 'Quad.easeInOut',
+            onComplete: () => {
+                this.npc.stopAnim(this.recipient);
+            }
+        });
+
+        // Cedjuani walks to center stage
+        this.npc.playAnim(this.cedjuani, 'cedjuani-walk-left');
+        this.tweens.add({
+            targets: this.cedjuani,
+            x: width / 2,
+            duration: 2000,
+            ease: 'Quad.easeInOut',
+            onComplete: () => {
+                this.npc.stopAnim(this.cedjuani);
+
+                // Start singing
+                this.audio.playSFX('recording-singing');
+
+                // Musical notes
+                this.musicNotesTimer = this.particles.emitMusicalNotes(
+                    this.cedjuani.x, this.cedjuani.y - 30, 15000
+                );
+
+                // Periodic screen shakes
+                this.shakeEvent = this.time.addEvent({
+                    delay: 2500,
+                    callback: () => {
+                        this.cameras.main.shake(300, 0.003);
+                    },
+                    repeat: 4
+                });
+
+                // Audience negative reactions over time
+                this.time.delayedCall(1500, () => {
+                    this.npc.massDisappoint(this.audience);
+                    const reactions = ['Make it stop!', 'My ears!', 'Nooo!'];
+                    const targets = Phaser.Utils.Array.Shuffle([...this.audience]).slice(0, 3);
+                    targets.forEach((v, i) => {
+                        this.time.delayedCall(i * 400, () => {
+                            this.npc.showSpeechBubble(v, reactions[i], 2000);
+                        });
+                    });
+                });
+
+                this.time.delayedCall(3000, () => {
+                    const moreReactions = ['WHY?!', '😭', 'Save us!'];
+                    const moreTargets = Phaser.Utils.Array.Shuffle([...this.audience]).slice(0, 3);
+                    moreTargets.forEach((v, i) => {
+                        this.time.delayedCall(i * 300, () => {
+                            this.npc.showSpeechBubble(v, moreReactions[i], 2000);
+                        });
+                    });
+                });
+
+                // Recipient intervenes after some singing
+                this.time.delayedCall(5000, () => {
+                    this._interventionPhase();
                 });
             }
         });
-
-        // After reactions settle, start singing
-        this.time.delayedCall(3500, () => {
-            this._part2_singing();
-        });
     }
 
-    // ---- Part 2: The Singing ----
-    _part2_singing() {
-        const { W, H } = this;
-        const centerX = W / 2;
-
-        // Cedjuani walks confidently to center stage
-        this.tweens.add({
-            targets: this.cedjuani,
-            x: centerX,
-            duration: 2000,
-            ease: 'Power1',
-            onUpdate: () => {
-                // Swagger bob while walking
-                this.cedjuani.y = this.stageY + 10 + Math.sin(Date.now() * 0.01) * 3;
-            },
-            onComplete: () => {
-                this.cedjuani.y = this.stageY + 10;
-                this._cedjuaniSings();
-            }
-        });
-
-        // Move recipient aside
-        this.tweens.add({
-            targets: this.recipient,
-            x: W / 2 + 80,
-            duration: 1000,
-            ease: 'Power2'
-        });
-    }
-
-    _cedjuaniSings() {
-        const { W, H } = this;
-
-        // Musical notes emanating (badly)
-        const noteTimer = this.particles.emitMusicalNotes(
-            this.cedjuani.x,
-            this.cedjuani.y - 30,
-            6000
-        );
-
-        // Screen shakes periodically (comedy)
-        const shakeTimer = this.time.addEvent({
-            delay: 1500,
-            repeat: 3,
-            callback: () => {
-                this.cameras.main.shake(200, 0.003);
-            }
-        });
-
-        // Audience reacts negatively over time
-        this.time.delayedCall(500, () => {
-            this.npcBehavior.massDisappoint(this.audience);
-        });
-        this.time.delayedCall(2000, () => {
-            this.npcBehavior.massDisappoint(this.audience);
-            // More speech bubbles
-            const npc1 = Phaser.Utils.Array.GetRandom(this.audience);
-            this.npcBehavior.showSpeechBubble(npc1, 'Make it stop!', 2000);
-        });
-        this.time.delayedCall(3500, () => {
-            const npc2 = Phaser.Utils.Array.GetRandom(this.audience);
-            this.npcBehavior.showSpeechBubble(npc2, 'MY EARS!', 2000);
-            this.npcBehavior.massDisappoint(this.audience);
-        });
-
-        // After suffering, start the intervention
-        this.time.delayedCall(5000, () => {
-            if (noteTimer) noteTimer.remove();
-            if (shakeTimer) shakeTimer.remove();
-            this._part3_intervention();
-        });
-    }
-
-    // ---- Part 3: The Intervention ----
-    _part3_intervention() {
-        const { W } = this;
-
+    // ==========================================
+    // PART 3: INTERVENTION
+    // ==========================================
+    _interventionPhase() {
         // Recipient walks toward Cedjuani
+        this.npc.playAnim(this.recipient, 'recipient-walk-left');
         this.tweens.add({
             targets: this.recipient,
             x: this.cedjuani.x + 25,
             duration: 1000,
-            ease: 'Power2',
+            ease: 'Quad.easeInOut',
             onComplete: () => {
-                this.recipient.setFlipX(true); // Face Cedjuani
+                this.npc.stopAnim(this.recipient);
                 this._interventionDialogue();
             }
         });
@@ -227,22 +229,17 @@ class PerformanceScene extends Phaser.Scene {
             dialogue.start([
                 { speaker: '???', text: 'Stop.' }
             ], () => {
-                // Show "Continue Singing" as only option
                 dialogue.showChoice([{
                     text: '♪ Continue Singing ♪',
                     callback: () => {
                         choiceCount++;
-                        // More musical notes briefly
-                        this.particles.emitMusicalNotes(
-                            this.cedjuani.x,
-                            this.cedjuani.y - 30,
-                            1000
-                        );
+                        this.particles.emitMusicalNotes(this.cedjuani.x, this.cedjuani.y - 30, 1000);
                         this.cameras.main.shake(200, 0.002);
                         showSecondChoice();
                     }
                 }]);
             });
+            dialogue.keepOpen = true; // CRITICAL: keeps box visible for choice
         };
 
         const showSecondChoice = () => {
@@ -253,17 +250,13 @@ class PerformanceScene extends Phaser.Scene {
                     dialogue.showChoice([{
                         text: '♪♪ Continue Singing ♪♪',
                         callback: () => {
-                            // Even more musical notes
-                            this.particles.emitMusicalNotes(
-                                this.cedjuani.x,
-                                this.cedjuani.y - 30,
-                                800
-                            );
+                            this.particles.emitMusicalNotes(this.cedjuani.x, this.cedjuani.y - 30, 800);
                             this.cameras.main.shake(200, 0.003);
                             showBonk();
                         }
                     }]);
                 });
+                dialogue.keepOpen = true; // CRITICAL: keeps box visible for choice
             });
         };
 
@@ -272,6 +265,7 @@ class PerformanceScene extends Phaser.Scene {
                 dialogue.start([
                     { speaker: '???', text: '...' }
                 ], () => {
+                    dialogue.destroy();
                     this._bonkAnimation();
                 });
             });
@@ -280,92 +274,85 @@ class PerformanceScene extends Phaser.Scene {
         showFirstChoice();
     }
 
+    // ==========================================
+    // PART 4: BONK
+    // ==========================================
     _bonkAnimation() {
-        const { W, H } = this;
+        // Stop singing audio & music notes
+        if (this.shakeEvent) {
+            this.shakeEvent.remove();
+        }
 
-        // Camera flash
-        this.cameras.main.flash(100, 255, 255, 255);
-        this.cameras.main.shake(400, 0.01);
+        // Camera flash + shake
+        this.cameras.main.flash(300, 255, 255, 255);
+        this.cameras.main.shake(400, 0.008);
 
-        // Recipient swings (quick rotation)
+        // Recipient swing animation (arm swing via angle tween)
         this.tweens.add({
             targets: this.recipient,
-            angle: -20,
-            duration: 100,
+            angle: -30,
+            duration: 150,
             yoyo: true,
-            ease: 'Power4'
-        });
+            ease: 'Quad.easeOut',
+            onYoyo: () => {
+                // Bonk impact!
+                this.audio.playSFX('sfx-bonk');
+                this.particles.showBonkStars(this.cedjuani.x, this.cedjuani.y - 20);
 
-        // Cedjuani gets bonked!
-        this.time.delayedCall(150, () => {
-            // Bonk star effects
-            this.particles.showBonkStars(this.cedjuani.x, this.cedjuani.y - 20);
-
-            // Cedjuani falls
-            this.tweens.add({
-                targets: this.cedjuani,
-                angle: 90,
-                x: this.cedjuani.x + 10,
-                y: this.cedjuani.y + 5,
-                duration: 500,
-                ease: 'Bounce.easeOut'
-            });
-
-            // Cedjuani tint (unconscious)
-            this.cedjuani.setTint(0xcccccc);
-
-            // Part 4: Crowd celebration
-            this.time.delayedCall(1000, () => {
-                this._part4_crowdCelebration();
-            });
-        });
-    }
-
-    // ---- Part 4: Crowd Celebration ----
-    _part4_crowdCelebration() {
-        const { W, H } = this;
-
-        // MASSIVE cheer
-        this.audience.forEach(npc => {
-            this.npcBehavior.excitedJump(npc);
-        });
-        this.time.delayedCall(300, () => {
-            this.npcBehavior.massCheer(this.audience, 20);
-        });
-
-        // Celebration speech bubbles
-        const cheers = ['YESSS!', 'FREEDOM!', '🎉🎉🎉', 'SAVED!', 'THANK YOU!', '🙏🙏🙏'];
-        this.audience.forEach((npc, i) => {
-            if (i < cheers.length) {
-                this.time.delayedCall(i * 200 + 300, () => {
-                    this.npcBehavior.showSpeechBubble(npc, cheers[i], 2500);
+                // Cedjuani falls
+                this.tweens.add({
+                    targets: this.cedjuani,
+                    angle: 90,
+                    duration: 500,
+                    ease: 'Bounce.easeOut',
+                    onComplete: () => {
+                        this.cedjuani.setTint(0x888888);
+                    }
                 });
             }
         });
 
-        // Big fireworks
+        // After bonk settles, crowd celebration
+        this.time.delayedCall(1500, () => {
+            this._crowdCelebration();
+        });
+    }
+
+    // ==========================================
+    // PART 5: CROWD CELEBRATION
+    // ==========================================
+    _crowdCelebration() {
+        // MASSIVE cheering
+        this.npc.massCheer(this.audience, 40);
+        this.audio.playSFX('sfx-cheer');
+
+        // Confetti
+        this.particles.dropConfetti(5000);
+
+        // 8 fireworks staggered
         for (let i = 0; i < 8; i++) {
-            this.time.delayedCall(i * 300, () => {
+            this.time.delayedCall(i * 350, () => {
                 this.particles.launchFirework(
-                    Phaser.Math.Between(30, W - 30),
-                    Phaser.Math.Between(20, H * 0.25)
+                    Phaser.Math.Between(50, 590),
+                    Phaser.Math.Between(20, 120)
                 );
+                this.audio.playSFX('sfx-firework');
             });
         }
 
-        // Confetti rain
-        this.particles.dropConfetti(4000);
-
-        // Mayor dialogue
-        const dialogue = new DialogueSystem(this);
-        this.time.delayedCall(1500, () => {
+        // Mayor: WE ARE SAVED
+        this.time.delayedCall(1000, () => {
+            const dialogue = new DialogueSystem(this);
             dialogue.start([
                 { speaker: 'Mayor', text: 'WE ARE SAVED.' }
             ], () => {
-                // Transition to ending
+                dialogue.destroy();
+
+                // Transition after 2.5s
                 this.time.delayedCall(2500, () => {
-                    this.cameras.main.fadeOut(1500, 0, 0, 0);
+                    this.cameras.main.fadeOut(1000, 0, 0, 0);
                     this.cameras.main.once('camerafadeoutcomplete', () => {
+                        this.audio.stopBGM(500);
                         this.scene.start('EndingScene');
                     });
                 });

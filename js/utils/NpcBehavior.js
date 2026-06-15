@@ -1,297 +1,391 @@
-/* ============================================
-   NpcBehavior — NPC AI Behaviors
-   Wander, cheer, dance, facepalm, cry, etc.
-   ============================================ */
-
+/**
+ * NpcBehavior - Controls NPC actions and movement for top-down 3/4 RPG view.
+ *
+ * Handles wandering, cheering, dancing, reactions, and speech bubbles.
+ * All movement uses spritesheet directional animations (walk-down, walk-left,
+ * walk-right, walk-up) and returns to idle-down on stop.
+ */
 class NpcBehavior {
+    /**
+     * @param {Phaser.Scene} scene - The Phaser scene
+     */
     constructor(scene) {
         this.scene = scene;
     }
 
+    // ─── Animation Helpers ───────────────────────────────────────
+
     /**
-     * Make an NPC wander randomly within bounds.
+     * Play a spritesheet animation on a sprite if it exists.
+     * @param {Phaser.GameObjects.Sprite} sprite
+     * @param {string} animKey - e.g. 'villager-0-walk-left'
      */
-    wander(sprite, bounds, options = {}) {
-        const speed = options.speed || 1500;
-        const pause = options.pause || 2000;
-
-        const doWander = () => {
-            if (!sprite.active) return;
-
-            const targetX = Phaser.Math.Between(bounds.x, bounds.x + bounds.width);
-            const targetY = Phaser.Math.Between(bounds.y, bounds.y + bounds.height);
-            const dist = Phaser.Math.Distance.Between(sprite.x, sprite.y, targetX, targetY);
-            const duration = (dist / 40) * speed;
-
-            // Flip sprite based on direction
-            if (targetX < sprite.x) {
-                sprite.setFlipX(true);
-            } else {
-                sprite.setFlipX(false);
-            }
-
-            // Walking bob
-            const bobTween = this.scene.tweens.add({
-                targets: sprite,
-                y: sprite.y - 2,
-                duration: 200,
-                yoyo: true,
-                repeat: Math.floor(duration / 400),
-                ease: 'Sine.easeInOut'
-            });
-
-            this.scene.tweens.add({
-                targets: sprite,
-                x: targetX,
-                duration: duration,
-                ease: 'Linear',
-                onComplete: () => {
-                    if (bobTween) bobTween.stop();
-                    // Pause before next wander
-                    this.scene.time.delayedCall(
-                        Phaser.Math.Between(pause * 0.5, pause * 1.5),
-                        () => {
-                            // Randomly do an action
-                            const action = Phaser.Math.Between(0, 4);
-                            if (action === 0) {
-                                this.cheer(sprite, () => doWander());
-                            } else if (action === 1) {
-                                this.dance(sprite, () => doWander());
-                            } else {
-                                doWander();
-                            }
-                        }
-                    );
-                }
-            });
-        };
-
-        // Start with a random delay
-        this.scene.time.delayedCall(Phaser.Math.Between(0, 1500), doWander);
+    playAnim(sprite, animKey) {
+        if (sprite.anims && this.scene.anims.exists(animKey)) {
+            sprite.play(animKey, true);
+        }
     }
 
     /**
-     * Cheer animation: bounce up and down
+     * Stop the current animation and set sprite to idle (facing down).
+     * @param {Phaser.GameObjects.Sprite} sprite
      */
-    cheer(sprite, onComplete) {
+    stopAnim(sprite) {
+        if (sprite.anims) {
+            sprite.stop();
+            const idleKey = `${sprite.texture.key}-idle-down`;
+            if (this.scene.anims.exists(idleKey)) {
+                sprite.play(idleKey);
+            }
+        }
+    }
+
+    // ─── Wander ──────────────────────────────────────────────────
+
+    /**
+     * Make a sprite wander randomly within bounds, playing directional
+     * walk animations. After arriving, pauses then picks a random action.
+     *
+     * @param {Phaser.GameObjects.Sprite} sprite - The NPC sprite
+     * @param {object} bounds - { x, y, width, height } area to wander in
+     * @param {object} [options={}]
+     * @param {number} [options.speed=40] - Pixels per second
+     * @param {number} [options.pauseMin=1000] - Min pause between moves (ms)
+     * @param {number} [options.pauseMax=3000] - Max pause between moves (ms)
+     */
+    wander(sprite, bounds, options = {}) {
         if (!sprite.active) return;
 
+        const speed = options.speed || 40;
+        const pauseMin = options.pauseMin || 1000;
+        const pauseMax = options.pauseMax || 3000;
+
+        // Pick a random target inside the bounds
+        const targetX = Phaser.Math.Between(bounds.x, bounds.x + bounds.width);
+        const targetY = Phaser.Math.Between(bounds.y, bounds.y + bounds.height);
+
+        const deltaX = targetX - sprite.x;
+        const deltaY = targetY - sprite.y;
+        const distance = Math.sqrt(deltaX * deltaX + deltaY * deltaY);
+
+        // Skip tiny movements
+        if (distance < 4) {
+            this._wanderPause(sprite, bounds, options, pauseMin, pauseMax);
+            return;
+        }
+
+        const duration = (distance / speed) * 1000;
+
+        // Determine primary walk direction for animation
+        let direction;
+        if (Math.abs(deltaX) > Math.abs(deltaY)) {
+            direction = deltaX < 0 ? 'left' : 'right';
+        } else {
+            direction = deltaY < 0 ? 'up' : 'down';
+        }
+
+        // Play walk animation
+        this.playAnim(sprite, `${sprite.texture.key}-walk-${direction}`);
+
+        // Move sprite
+        this.scene.tweens.add({
+            targets: sprite,
+            x: targetX,
+            y: targetY,
+            duration: duration,
+            ease: 'Linear',
+            onComplete: () => {
+                if (!sprite.active) return;
+                this.stopAnim(sprite);
+                this._wanderPause(sprite, bounds, options, pauseMin, pauseMax);
+            }
+        });
+    }
+
+    /**
+     * Pause between wander steps, then pick a random action.
+     * @private
+     */
+    _wanderPause(sprite, bounds, options, pauseMin, pauseMax) {
+        const pauseDuration = Phaser.Math.Between(pauseMin, pauseMax);
+
+        this.scene.time.delayedCall(pauseDuration, () => {
+            if (!sprite.active) return;
+
+            // Random action: 70% wander, 15% cheer, 15% dance
+            const roll = Math.random();
+            if (roll < 0.15) {
+                this.cheer(sprite, () => {
+                    if (sprite.active) this.wander(sprite, bounds, options);
+                });
+            } else if (roll < 0.30) {
+                this.dance(sprite, () => {
+                    if (sprite.active) this.wander(sprite, bounds, options);
+                });
+            } else {
+                this.wander(sprite, bounds, options);
+            }
+        });
+    }
+
+    // ─── Actions ─────────────────────────────────────────────────
+
+    /**
+     * Cheer — sprite bounces up excitedly.
+     * @param {Phaser.GameObjects.Sprite} sprite
+     * @param {Function} [onComplete] - Called when the cheer finishes
+     */
+    cheer(sprite, onComplete) {
         this.scene.tweens.add({
             targets: sprite,
             y: sprite.y - 8,
-            duration: 150,
+            duration: 200,
             yoyo: true,
             repeat: 2,
-            ease: 'Power2',
+            ease: 'Bounce.easeOut',
             onComplete: () => {
+                this.stopAnim(sprite);
                 if (onComplete) onComplete();
             }
         });
     }
 
     /**
-     * Dance animation: sway left and right
+     * Dance — sprite sways left and right.
+     * @param {Phaser.GameObjects.Sprite} sprite
+     * @param {Function} [onComplete] - Called when the dance finishes
      */
     dance(sprite, onComplete) {
-        if (!sprite.active) return;
-
-        const origX = sprite.x;
+        const startX = sprite.x;
         this.scene.tweens.add({
             targets: sprite,
-            x: origX - 4,
+            x: startX - 4,
             duration: 200,
             yoyo: true,
             repeat: 3,
             ease: 'Sine.easeInOut',
             onComplete: () => {
-                sprite.x = origX;
+                sprite.x = startX;
+                this.stopAnim(sprite);
                 if (onComplete) onComplete();
             }
         });
     }
 
     /**
-     * Facepalm: stop and shake
+     * Excited jump — big bounce with scale pulse.
+     * @param {Phaser.GameObjects.Sprite} sprite
+     * @param {Function} [onComplete]
      */
-    facepalm(sprite) {
-        if (!sprite.active) return;
-
-        const origX = sprite.x;
+    excitedJump(sprite, onComplete) {
+        const origScaleX = sprite.scaleX;
+        const origScaleY = sprite.scaleY;
         this.scene.tweens.add({
             targets: sprite,
-            x: origX - 2,
-            duration: 80,
+            y: sprite.y - 16,
+            scaleX: origScaleX * 1.1,
+            scaleY: origScaleY * 1.1,
+            duration: 250,
             yoyo: true,
-            repeat: 5,
-            ease: 'Linear',
+            ease: 'Quad.easeOut',
             onComplete: () => {
-                sprite.x = origX;
+                sprite.setScale(origScaleX, origScaleY);
+                this.stopAnim(sprite);
+                if (onComplete) onComplete();
             }
-        });
-        // Tint reddish briefly
-        sprite.setTint(0xffaaaa);
-        this.scene.time.delayedCall(1000, () => {
-            if (sprite.active) sprite.clearTint();
         });
     }
 
     /**
-     * Cover ears: tint and shrink slightly
+     * Facepalm — shake horizontally with red tint.
+     * @param {Phaser.GameObjects.Sprite} sprite
      */
-    coverEars(sprite) {
-        if (!sprite.active) return;
-
+    facepalm(sprite) {
+        sprite.setTint(0xff8888);
         this.scene.tweens.add({
             targets: sprite,
-            scaleX: 0.9,
-            scaleY: 0.85,
+            x: sprite.x - 3,
+            duration: 80,
+            yoyo: true,
+            repeat: 4,
+            ease: 'Linear',
+            onComplete: () => {
+                sprite.clearTint();
+                this.stopAnim(sprite);
+            }
+        });
+    }
+
+    /**
+     * Cover ears — shrink slightly with blue tint.
+     * @param {Phaser.GameObjects.Sprite} sprite
+     */
+    coverEars(sprite) {
+        sprite.setTint(0x8888ff);
+        const origScaleX = sprite.scaleX;
+        const origScaleY = sprite.scaleY;
+        this.scene.tweens.add({
+            targets: sprite,
+            scaleX: origScaleX * 0.85,
+            scaleY: origScaleY * 0.9,
+            duration: 300,
+            yoyo: true,
+            ease: 'Sine.easeInOut',
+            onComplete: () => {
+                sprite.clearTint();
+                sprite.setScale(origScaleX, origScaleY);
+                this.stopAnim(sprite);
+            }
+        });
+    }
+
+    /**
+     * Cry — small bounces with tear drop particles.
+     * @param {Phaser.GameObjects.Sprite} sprite
+     */
+    cry(sprite) {
+        // Bouncing
+        this.scene.tweens.add({
+            targets: sprite,
+            y: sprite.y - 4,
             duration: 300,
             yoyo: true,
             repeat: 2,
-            ease: 'Sine.easeInOut'
-        });
-        sprite.setTint(0xaaaaff);
-        this.scene.time.delayedCall(2000, () => {
-            if (sprite.active) sprite.clearTint();
-        });
-    }
-
-    /**
-     * Cry: bounce and spawn tear particles
-     */
-    cry(sprite) {
-        if (!sprite.active) return;
-
-        // Sad bounce
-        this.scene.tweens.add({
-            targets: sprite,
-            y: sprite.y + 2,
-            duration: 300,
-            yoyo: true,
-            repeat: 3,
-            ease: 'Sine.easeInOut'
+            ease: 'Sine.easeInOut',
+            onComplete: () => {
+                this.stopAnim(sprite);
+            }
         });
 
         // Tear drops
-        for (let i = 0; i < 4; i++) {
+        for (let i = 0; i < 3; i++) {
             this.scene.time.delayedCall(i * 400, () => {
                 if (!sprite.active) return;
                 const tear = this.scene.add.circle(
-                    sprite.x + Phaser.Math.Between(-4, 4),
+                    sprite.x + (i % 2 === 0 ? -4 : 4),
                     sprite.y - 6,
                     2,
-                    0x4a90d9
+                    0x4488ff
                 );
                 tear.setDepth(sprite.depth + 1);
                 this.scene.tweens.add({
                     targets: tear,
-                    y: tear.y + 20,
+                    y: tear.y + 16,
                     alpha: 0,
-                    duration: 600,
-                    ease: 'Power2',
+                    duration: 500,
                     onComplete: () => tear.destroy()
                 });
             });
         }
     }
 
+    // ─── Speech Bubbles ──────────────────────────────────────────
+
     /**
-     * Show a speech bubble above an NPC with text.
+     * Show a speech bubble above the sprite.
+     * @param {Phaser.GameObjects.Sprite} sprite
+     * @param {string} text - Text to display
+     * @param {number} [duration=2000] - How long the bubble stays (ms)
      */
     showSpeechBubble(sprite, text, duration = 2000) {
-        if (!sprite.active) return;
+        // Prevent overlapping speech bubbles by checking proximity to other talking NPCs
+        let tooClose = false;
+        this.scene.children.each(child => {
+            if (child !== sprite && child.hasBubble && child.x !== undefined) {
+                const dist = Phaser.Math.Distance.Between(sprite.x, sprite.y, child.x, child.y);
+                if (dist < 80) {
+                    tooClose = true;
+                }
+            }
+        });
+        if (tooClose || sprite.hasBubble) return;
 
-        const bubble = this.scene.add.container(sprite.x, sprite.y - 36);
-        bubble.setDepth(800);
+        sprite.hasBubble = true;
+
+        const bubbleX = sprite.x;
+        const bubbleY = sprite.y - 30;
 
         // Background
-        const padding = 8;
-        const textObj = this.scene.add.text(0, 0, text, {
-            fontFamily: '"Press Start 2P"',
-            fontSize: '6px',
-            color: '#2a2a3a',
-            resolution: 2
-        }).setOrigin(0.5);
+        const bg = this.scene.add.image(bubbleX, bubbleY, 'speech-bubble');
+        bg.setDepth(sprite.depth + 10);
+        bg.setAlpha(0);
 
-        const bgWidth = Math.max(textObj.width + padding * 2, 40);
-        const bgHeight = textObj.height + padding * 2;
+        // Text
+        const txt = this.scene.add.text(bubbleX, bubbleY - 4, text, {
+            fontSize: '9px',
+            fontFamily: 'monospace',
+            color: '#222233',
+            align: 'center',
+            wordWrap: { width: 100 }
+        });
+        txt.setOrigin(0.5);
+        txt.setDepth(sprite.depth + 11);
+        txt.setAlpha(0);
 
-        const bg = this.scene.add.rectangle(0, 0, bgWidth, bgHeight, 0xffffff, 0.95);
-        bg.setStrokeStyle(1, 0x3a3a5a);
-
-        // Tail
-        const tail = this.scene.add.triangle(0, bgHeight / 2 + 4, -4, 0, 4, 0, 0, 6, 0xffffff);
-
-        bubble.add([bg, textObj, tail]);
+        // Dynamically follow the NPC as they move
+        const updateListener = () => {
+            if (sprite && sprite.active && bg && bg.scene && txt && txt.scene) {
+                bg.x = sprite.x;
+                bg.y = sprite.y - 30;
+                bg.setDepth(sprite.depth + 10);
+                txt.x = sprite.x;
+                txt.y = sprite.y - 34;
+                txt.setDepth(sprite.depth + 11);
+            } else {
+                this.scene.events.off('update', updateListener);
+            }
+        };
+        this.scene.events.on('update', updateListener);
 
         // Fade in
-        bubble.setAlpha(0);
-        bubble.setScale(0.5);
         this.scene.tweens.add({
-            targets: bubble,
+            targets: [bg, txt],
             alpha: 1,
-            scale: 1,
             duration: 200,
-            ease: 'Back.easeOut'
+            ease: 'Quad.easeOut'
         });
 
-        // Float up slightly
-        this.scene.tweens.add({
-            targets: bubble,
-            y: bubble.y - 5,
-            duration: duration,
-            ease: 'Sine.easeOut'
-        });
-
-        // Fade out and destroy
-        this.scene.time.delayedCall(duration - 300, () => {
+        // Fade out & destroy
+        this.scene.time.delayedCall(duration, () => {
             this.scene.tweens.add({
-                targets: bubble,
+                targets: [bg, txt],
                 alpha: 0,
-                scale: 0.5,
                 duration: 300,
-                onComplete: () => bubble.destroy()
+                onComplete: () => {
+                    bg.destroy();
+                    txt.destroy();
+                    if (sprite && sprite.active) {
+                        sprite.hasBubble = false;
+                    }
+                }
             });
         });
     }
 
+    // ─── Mass Actions ────────────────────────────────────────────
+
     /**
-     * Mass cheer: all sprites in array cheer simultaneously
+     * Make multiple sprites cheer with staggered timing.
+     * @param {Phaser.GameObjects.Sprite[]} sprites
+     * @param {number} [stagger=100] - Delay between each sprite's cheer (ms)
      */
     massCheer(sprites, stagger = 100) {
-        sprites.forEach((sprite, i) => {
-            this.scene.time.delayedCall(i * stagger, () => {
-                this.cheer(sprite);
+        sprites.forEach((sprite, index) => {
+            this.scene.time.delayedCall(index * stagger, () => {
+                if (sprite.active) this.cheer(sprite);
             });
         });
     }
 
     /**
-     * Mass reaction: random negative reactions from array
+     * Make multiple sprites show disappointment (facepalm).
+     * @param {Phaser.GameObjects.Sprite[]} sprites
      */
     massDisappoint(sprites) {
-        sprites.forEach((sprite) => {
-            const reaction = Phaser.Math.Between(0, 2);
-            this.scene.time.delayedCall(Phaser.Math.Between(0, 500), () => {
-                if (reaction === 0) this.facepalm(sprite);
-                else if (reaction === 1) this.coverEars(sprite);
-                else this.cry(sprite);
+        sprites.forEach((sprite, index) => {
+            this.scene.time.delayedCall(index * 80, () => {
+                if (sprite.active) this.facepalm(sprite);
             });
-        });
-    }
-
-    /**
-     * Excited jump: big single jump
-     */
-    excitedJump(sprite) {
-        if (!sprite.active) return;
-
-        this.scene.tweens.add({
-            targets: sprite,
-            y: sprite.y - 16,
-            duration: 250,
-            yoyo: true,
-            ease: 'Power2'
         });
     }
 }

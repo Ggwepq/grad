@@ -99,6 +99,7 @@ class DialogueSystem {
         this.currentIndex = 0;
         this.onComplete = onComplete || null;
         this.isActive = true;
+        this.keepOpen = false; // Reset each time; set to true externally before choice sequences
 
         // Show dialogue box
         this.scene.tweens.add({
@@ -113,6 +114,9 @@ class DialogueSystem {
         // Input handler
         this._inputHandler = () => this._onAdvance();
         this.scene.input.on('pointerdown', this._inputHandler);
+        if (this.scene.input.keyboard) {
+            this.scene.input.keyboard.on('keydown-SPACE', this._inputHandler);
+        }
     }
 
     _showMessage(msg) {
@@ -167,7 +171,18 @@ class DialogueSystem {
             this._showMessage(nextMsg);
         } else {
             // All messages done
-            this.hide();
+            if (this.keepOpen) {
+                // Keep the box visible (for showChoice to add buttons)
+                this.isActive = false;
+                if (this.typeTimer) this.typeTimer.remove();
+                this.scene.input.off('pointerdown', this._inputHandler);
+                if (this.scene.input.keyboard) {
+                    this.scene.input.keyboard.off('keydown-SPACE', this._inputHandler);
+                }
+                if (this.onComplete) this.onComplete();
+            } else {
+                this.hide();
+            }
         }
     }
 
@@ -175,6 +190,9 @@ class DialogueSystem {
         this.isActive = false;
         if (this.typeTimer) this.typeTimer.remove();
         this.scene.input.off('pointerdown', this._inputHandler);
+        if (this.scene.input.keyboard) {
+            this.scene.input.keyboard.off('keydown-SPACE', this._inputHandler);
+        }
 
         this.scene.tweens.add({
             targets: this.container,
@@ -196,6 +214,10 @@ class DialogueSystem {
         const { width } = this.scene.scale;
         const boxW = Math.min(340, width - 20);
         const startY = -20;
+
+        // Safety: ensure the container is visible (kill any fade-out tweens)
+        this.scene.tweens.killTweensOf(this.container);
+        this.container.setAlpha(1);
 
         this.choiceButtons = [];
         choices.forEach((choice, i) => {
@@ -237,6 +259,9 @@ class DialogueSystem {
         if (this.typeTimer) this.typeTimer.remove();
         if (this._inputHandler) {
             this.scene.input.off('pointerdown', this._inputHandler);
+            if (this.scene.input.keyboard) {
+                this.scene.input.keyboard.off('keydown-SPACE', this._inputHandler);
+            }
         }
         if (this.container) this.container.destroy();
     }

@@ -1,31 +1,27 @@
-/* ============================================
-   Game Configuration
-   Phaser 3 setup — mobile-first, pixel art,
-   responsive scaling, all scenes registered.
-   ============================================ */
+// ─────────────────────────────────────────────────────────────
+// Game Configuration
+// PeonyIntroScene has been merged into StartScene's flow
+// ─────────────────────────────────────────────────────────────
 
 const config = {
     type: Phaser.AUTO,
-    width: 360,
-    height: 640,
+    width: 640,
+    height: 360,
     parent: 'game-container',
     backgroundColor: '#1a1a2e',
-
     scale: {
         mode: Phaser.Scale.FIT,
         autoCenter: Phaser.Scale.CENTER_BOTH,
     },
-
     render: {
         pixelArt: true,
         antialias: false,
         roundPixels: true,
     },
-
     scene: [
         BootScene,
         StartScene,
-        PeonyIntroScene,
+        // PeonyIntroScene removed — merged into StartScene
         CeremonyScene,
         AwardsScene,
         PerformanceScene,
@@ -33,5 +29,4 @@ const config = {
     ],
 };
 
-// Create the game
 const game = new Phaser.Game(config);
